@@ -1,0 +1,670 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Armchair Hockey League</title>
+<meta name="claude:search" content="A hockey pool manager. Members sign in, record auction draft picks (player, winning team, winning bid) and watch each team's draft money, roster slots and prospects. Also shows team rosters and a money ledger. Resembles a fantasy hockey auction draft board.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Plan: ice-grey page, navy ink, goal-light red accent, rink-blue links. Scoreboard header, board table above the pick log. */
+:root{color-scheme:light;--bg:#eef2f6;--surface:#fff;--tint:#e4ebf2;--ink:#14213d;--muted:#56667d;--line:#d2dce7;--accent:#c8102e;--on-accent:#fff;--rink:#1d5f8a;--good:#1f7a4d;--warn:#8a5a00;--bad:#b42318;--bar:#14213d;--bar-ink:#fff;--display:'Barlow Condensed','Arial Narrow',sans-serif;--body:'IBM Plex Sans',system-ui,sans-serif;--mono:'IBM Plex Mono',ui-monospace,monospace}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0b1420;--surface:#132033;--tint:#1a2b42;--ink:#e8eef6;--muted:#93a4ba;--line:#26384f;--accent:#ff5c70;--on-accent:#1a060b;--rink:#6db3e0;--good:#52c28a;--warn:#e0b04a;--bad:#ff8579;--bar:#08101a;--bar-ink:#e8eef6}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0b1420;--surface:#132033;--tint:#1a2b42;--ink:#e8eef6;--muted:#93a4ba;--line:#26384f;--accent:#ff5c70;--on-accent:#1a060b;--rink:#6db3e0;--good:#52c28a;--warn:#e0b04a;--bad:#ff8579;--bar:#08101a;--bar-ink:#e8eef6}
+[hidden]{display:none!important}
+html,body{margin:0;min-height:100%}
+body{background:var(--bg);color:var(--ink);font:400 15px/1.5 var(--body)}
+h1,h2,h3{margin:0;text-wrap:balance}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.btn{font:600 14px var(--body);padding:8px 14px;border-radius:6px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer}
+.btn:hover{border-color:var(--rink)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn.small{padding:4px 9px;font-size:13px}
+.btn.danger{color:var(--bad)}
+.btn.armed{background:var(--bad);border-color:var(--bad);color:var(--surface)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.link{background:none;border:0;padding:0;font:inherit;color:var(--rink);text-decoration:underline;cursor:pointer}
+:focus-visible{outline:2px solid var(--rink);outline-offset:2px}
+.f{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600;color:var(--muted);min-width:0}
+input[type=text],input[type=password],input[type=number],select,textarea{font:400 15px var(--body);padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink);min-width:0;width:100%;box-sizing:border-box}
+textarea{font:400 13px/1.4 var(--mono);resize:vertical}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px}
+.card h2{font:600 22px/1.1 var(--display);letter-spacing:.03em;text-transform:uppercase;margin-bottom:12px}
+.hint{font-size:13px;color:var(--muted);margin:0}
+.scroll{overflow-x:auto}
+.tbl{width:100%;border-collapse:collapse;font-size:14px}
+.tbl th{font:600 12px var(--body);text-transform:uppercase;letter-spacing:.06em;color:var(--muted);text-align:left;padding:8px 10px;border-bottom:2px solid var(--line);white-space:nowrap}
+.tbl td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+.tbl .n{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+.tbl th.n{text-align:right}
+.pill{display:inline-block;font:600 12px var(--body);padding:1px 8px;border-radius:999px;border:1px solid currentColor;white-space:nowrap}
+.p-good{color:var(--good)}.p-warn{color:var(--warn)}.p-bad{color:var(--bad)}.p-info{color:var(--rink)}
+.msg{margin:0;font-size:14px;padding:8px 10px;border-radius:6px;border:1px solid var(--line);background:var(--tint)}
+.msg.error{border-color:var(--bad);color:var(--bad)}
+.msg.ok{border-color:var(--good)}
+.msg.warn{border-color:var(--warn)}
+.wrap{max-width:1180px;margin:0 auto;padding:0 16px}
+</style>
+
+<style>
+.top{background:var(--bar);color:var(--bar-ink);border-bottom:4px solid var(--accent)}
+.top .wrap{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-top:12px;padding-bottom:10px}
+.brand h1{font:700 28px/1 var(--display);letter-spacing:.05em;text-transform:uppercase}
+.brand p{margin:2px 0 0;font:400 12px var(--mono);opacity:.8}
+.who{display:flex;align-items:center;gap:10px;font-size:14px;flex-wrap:wrap}
+.who .btn{background:transparent;color:var(--bar-ink);border-color:currentColor}
+.tabs{display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--line);margin:16px 0}
+.tab{font:600 18px var(--display);letter-spacing:.04em;text-transform:uppercase;background:none;border:0;border-bottom:4px solid transparent;color:var(--muted);padding:6px 14px;cursor:pointer;white-space:nowrap}
+.tab[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--rink)}
+</style>
+<header class="top">
+  <div class="wrap">
+    <div class="brand">
+      <h1>Armchair Hockey League</h1>
+      <p>2026-27 &middot; auction draft simulation</p>
+    </div>
+    <div class="who" id="who" hidden>
+      <span id="who-text"></span>
+      <button type="button" class="btn small" id="signout">Sign out</button>
+    </div>
+  </div>
+</header>
+
+<style>
+.auth{max-width:440px;margin:32px auto}
+.auth-tabs{display:flex;gap:16px;margin-bottom:12px}
+.auth-tabs .link{font-weight:600;text-decoration:none;color:var(--muted);padding-bottom:2px;border-bottom:3px solid transparent}
+.auth-tabs .link[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--accent)}
+.auth form{display:flex;flex-direction:column;gap:12px}
+.auth .foot{margin-top:16px;display:flex;flex-direction:column;gap:8px}
+</style>
+<main class="wrap">
+<section class="auth" id="auth" hidden>
+  <div class="card">
+    <div class="auth-tabs" role="tablist">
+      <button type="button" class="link" role="tab" id="at-in" aria-selected="true">Sign in</button>
+      <button type="button" class="link" role="tab" id="at-new" aria-selected="false">Create account</button>
+    </div>
+    <form id="form-in" autocomplete="off">
+      <label class="f" for="in-name">Name<input type="text" id="in-name" autocomplete="username"></label>
+      <label class="f" for="in-pw">Password<input type="password" id="in-pw" autocomplete="current-password"></label>
+      <button type="submit" class="btn primary">Sign in</button>
+    </form>
+    <form id="form-new" autocomplete="off" hidden>
+      <p class="hint" id="first-note" hidden>No accounts exist yet. The first account becomes the commissioner and can record draft picks.</p>
+      <label class="f" for="new-name">Your name<input type="text" id="new-name" maxlength="30" autocomplete="username"></label>
+      <label class="f" for="new-team">Your team<select id="new-team"></select></label>
+      <label class="f" for="new-pw">Password (6 characters or more)<input type="password" id="new-pw" autocomplete="new-password"></label>
+      <label class="f" for="new-pw2">Repeat password<input type="password" id="new-pw2" autocomplete="new-password"></label>
+      <button type="submit" class="btn primary">Create account</button>
+    </form>
+    <p class="msg" id="auth-msg" role="status" aria-live="polite" hidden></p>
+    <div class="foot">
+      <p class="hint">Prototype: accounts and draft data are saved in this browser only. Passwords are scrambled before saving, but this is not real security.</p>
+      <button type="button" class="link" id="erase" style="align-self:flex-start">Erase everything saved in this browser</button>
+    </div>
+  </div>
+</section>
+
+<section id="app" hidden>
+  <div class="tabs" role="tablist" id="tabs">
+    <button type="button" class="tab" role="tab" data-tab="draft" aria-selected="true">Draft</button>
+    <button type="button" class="tab" role="tab" data-tab="rosters" aria-selected="false">Rosters</button>
+    <button type="button" class="tab" role="tab" data-tab="money" aria-selected="false">Pool money</button>
+    <button type="button" class="tab" role="tab" data-tab="members" aria-selected="false">Members</button>
+  </div>
+
+<style>
+.draft-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+@media (min-width:980px){.draft-grid{grid-template-columns:360px minmax(0,1fr);align-items:start}}
+.pickform{display:flex;flex-direction:column;gap:12px;border:0;padding:0;margin:0;min-width:0}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:420px){.row2{grid-template-columns:1fr}}
+.check{display:flex;gap:8px;align-items:flex-start;font-size:14px}
+.check input{margin-top:4px}
+.ac{position:relative}
+.ac ul{position:absolute;z-index:5;left:0;right:0;top:100%;margin:2px 0 0;padding:4px;list-style:none;background:var(--surface);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.18);max-height:300px;overflow:auto}
+.ac li{padding:6px 8px;border-radius:6px;cursor:pointer;display:flex;justify-content:space-between;gap:8px;font-size:14px}
+.ac li small{color:var(--muted);font-family:var(--mono)}
+.ac li[aria-selected="true"]{background:var(--tint)}
+.ac li[aria-disabled="true"]{opacity:.55;cursor:default}
+.rowbtn{background:none;border:0;padding:0;font:600 14px var(--body);color:var(--rink);cursor:pointer;text-align:left}
+.rowbtn[aria-pressed="true"]{text-decoration:underline;text-decoration-thickness:2px}
+tr.mine td{background:var(--tint)}
+tr.rel td:not(:last-child){text-decoration:line-through;color:var(--muted)}
+.logbar{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+.stack{display:flex;flex-direction:column;gap:16px}
+.neg{color:var(--bad)}
+</style>
+  <div id="panel-draft" role="tabpanel">
+    <div class="draft-grid">
+      <div class="card">
+        <h2>Record a pick</h2>
+        <form id="pickform" autocomplete="off" novalidate>
+          <fieldset class="pickform" id="pickfs">
+            <div class="ac">
+              <label class="f" for="f-player"><span id="f-player-label">Player</span>
+                <input type="text" id="f-player" role="combobox" aria-expanded="false" aria-controls="ac-list" aria-autocomplete="list" spellcheck="false">
+              </label>
+              <ul id="ac-list" role="listbox" hidden></ul>
+            </div>
+            <p class="hint" id="f-match" aria-live="polite"></p>
+            <label class="f" for="f-team">Winning team<select id="f-team"></select></label>
+            <div class="row2">
+              <label class="f" for="f-bid">Winning bid ($)<input type="number" id="f-bid" min="0.5" step="0.5" inputmode="decimal"></label>
+              <label class="f" for="f-pos">Position<select id="f-pos"></select></label>
+            </div>
+            <label class="check" for="f-pros"><input type="checkbox" id="f-pros"><span>Eligible as a prospect (82 or fewer career NHL games). Teams declare their prospects after the draft.</span></label>
+            <button type="submit" class="btn primary">Record pick</button>
+          </fieldset>
+        </form>
+        <p class="hint" id="draft-lock" hidden style="margin-top:12px">Only a commissioner can record picks. Ask the commissioner to promote you on the Members tab.</p>
+        <p class="msg" id="pick-msg" role="status" aria-live="polite" hidden style="margin-top:12px"></p>
+      </div>
+      <div class="card">
+        <h2>Team board</h2>
+        <div class="scroll"><table class="tbl" id="board"></table></div>
+        <p class="hint" style="margin-top:8px">Select a team to filter the pick log and set it as the winning team. Each team has a $250 draft budget unless changed on the Members tab.</p>
+      </div>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <h2>Pick log</h2>
+      <div class="logbar"><span class="hint" id="log-count"></span><button type="button" class="link" id="log-clear" hidden>Show all teams</button></div>
+      <div class="scroll"><table class="tbl" id="log"></table></div>
+    </div>
+  </div>
+
+<style>
+.rgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px}
+.rcard h3{font:600 20px/1.1 var(--display);letter-spacing:.03em;text-transform:uppercase}
+.rcard .sum{font:400 12px var(--mono);color:var(--muted);margin:2px 0 10px}
+.rcard h4{margin:12px 0 4px;font:600 12px var(--body);letter-spacing:.06em;text-transform:uppercase;color:var(--rink)}
+.rcard ul{list-style:none;margin:0;padding:0}
+.rcard li{display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:1px dotted var(--line);font-size:14px}
+.rcard li span:last-child{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.rcard .none{color:var(--muted);font-size:13px}
+</style>
+  <div id="panel-rosters" role="tabpanel" hidden>
+    <div class="rgrid" id="rosters"></div>
+  </div>
+
+<style>
+.two{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+@media (min-width:900px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}}
+.inline-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;align-items:end;margin-bottom:12px}
+</style>
+  <div id="panel-money" role="tabpanel" hidden>
+    <div class="two">
+      <div class="card">
+        <h2>Balances</h2>
+        <div class="scroll"><table class="tbl" id="balances"></table></div>
+        <p class="hint" style="margin-top:8px">This is real money held in the pool. It is separate from the $250 of draft money.</p>
+      </div>
+      <div class="card">
+        <h2>Add an entry</h2>
+        <form id="ledgerform" class="inline-form" autocomplete="off">
+          <label class="f" for="l-team">Team<select id="l-team"></select></label>
+          <label class="f" for="l-type">Type<select id="l-type"></select></label>
+          <label class="f" for="l-amt">Amount ($)<input type="number" id="l-amt" min="0" step="0.01" inputmode="decimal"></label>
+          <label class="f" for="l-note">Note<input type="text" id="l-note" maxlength="80"></label>
+          <button type="submit" class="btn primary" id="l-add">Add entry</button>
+        </form>
+        <p class="msg" id="ledger-msg" role="status" aria-live="polite" hidden></p>
+      </div>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <h2>Ledger</h2>
+      <div class="scroll"><table class="tbl" id="ledger"></table></div>
+    </div>
+  </div>
+
+<style>
+.settings input[type=number]{width:96px}
+.backup{display:flex;flex-direction:column;gap:8px}
+.btnrow{display:flex;gap:8px;flex-wrap:wrap}
+</style>
+  <div id="panel-members" role="tabpanel" hidden>
+    <div class="stack">
+      <div class="card">
+        <h2>Members</h2>
+        <div class="scroll"><table class="tbl" id="members"></table></div>
+      </div>
+      <div class="card settings">
+        <h2>Team settings</h2>
+        <div class="scroll"><table class="tbl" id="settings"></table></div>
+        <p class="hint" style="margin-top:8px">Draft money starts at $250. Lower it for teams that keep prospects or veterans. A team that missed the playoffs last year can declare 4 prospects instead of 3.</p>
+      </div>
+      <div class="card backup" id="admin-tools">
+        <h2>Draft tools and backup</h2>
+        <div class="btnrow">
+          <button type="button" class="btn danger" id="reset-draft" data-confirm="reset">Start the draft over</button>
+          <button type="button" class="btn" id="show-backup">Show backup text</button>
+          <button type="button" class="btn" id="copy-backup">Copy backup text</button>
+        </div>
+        <p class="hint">Starting over clears every pick. Accounts, teams and the money ledger stay. The backup text holds everything, so you can paste it into another browser to continue there.</p>
+        <label class="f" for="backup-text">Backup text<textarea id="backup-text" rows="5" spellcheck="false"></textarea></label>
+        <div class="btnrow"><button type="button" class="btn" id="restore">Restore from the text above</button></div>
+        <p class="msg" id="admin-msg" role="status" aria-live="polite" hidden></p>
+      </div>
+    </div>
+  </div>
+  <p class="hint" id="persist-note" hidden style="margin:16px 0">This browser blocks saving, so your work is kept only until you close the page.</p>
+</section>
+</main>
+
+<script id="logic">
+window.AHL=(function(){
+var ROSTER=25,SKATERS=23,GOALIES=2,MIN_BID=0.5;
+var NHL=['Anaheim','Boston','Buffalo','Calgary','Carolina','Chicago','Colorado','Columbus','Dallas','Detroit','Edmonton','Florida','Los Angeles','Minnesota','Montreal','Nashville','New Jersey','NY Islanders','NY Rangers','Ottawa','Philadelphia','Pittsburgh','San Jose','Seattle','St. Louis','Tampa Bay','Toronto','Utah','Vancouver','Vegas','Washington','Winnipeg'];
+function norm(s){return String(s==null?'':s).normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9 ]+/g,' ').replace(/\s+/g,' ').trim();}
+function money(n){var v=Math.abs(n);return (n<0?'-':'')+'$'+v.toFixed(2);}
+function grp(code){return code==='CL'||code==='CR'||code==='RL'?'U':code;}
+function teamOf(S,id){for(var i=0;i<S.teams.length;i++)if(S.teams[i].id===id)return S.teams[i];return null;}
+function stats(S,id){
+  var t=teamOf(S,id),all=[],act=[],spent=0,i,p;
+  for(i=0;i<S.picks.length;i++){p=S.picks[i];if(p.teamId!==id)continue;all.push(p);spent+=p.bid;if(!p.released)act.push(p);}
+  var g=0,declared=0,eligible=0;
+  for(i=0;i<act.length;i++){if(act[i].pos==='G')g++;if(act[i].prospect==='declared'){declared++;eligible++;}else if(act[i].prospect==='eligible')eligible++;}
+  var left=(t?t.budget:0)-spent;
+  var rel=all.length-act.length;
+  var status=act.length>=ROSTER?'full':(left<MIN_BID?'broke':'drafting');
+  return {count:act.length,g:g,sk:act.length-g,spent:spent,left:left,declared:declared,eligible:eligible,released:rel,full:act.length>=ROSTER,status:status,limit:t?t.prospectLimit:3};
+}
+function fail(e){return {ok:false,error:e};}
+function checkPick(S,inp){
+  var isG=inp.pos==='G',name=String(inp.player||'').trim().replace(/\s+/g,' ');
+  if(!name)return fail(isG?'Enter the goaltending team.':'Enter the player’s name.');
+  if(!inp.pos)return fail('Choose a position.');
+  var team=teamOf(S,inp.teamId);
+  if(!team)return fail('Choose the team that won the bid.');
+  if(inp.bid===''||inp.bid==null||!isFinite(Number(inp.bid)))return fail('Enter the winning bid.');
+  var bid=Number(inp.bid),notes=[],rounded=Math.round(bid*2)/2;
+  if(rounded<MIN_BID)return fail('The minimum bid is $0.50.');
+  if(rounded!==bid)notes.push('The bid was rounded to the nearest $0.50.');
+  var st=stats(S,team.id);
+  if(st.full)return fail(team.name+' already has '+ROSTER+' players, so its draft is over.');
+  if(st.left<MIN_BID)return fail(team.name+' has no draft money left.');
+  if(rounded>st.left)return fail(team.name+' has only '+money(st.left)+' left. The bid is '+money(rounded)+'.');
+  if(isG){
+    var canon=null;for(var i=0;i<NHL.length;i++)if(norm(NHL[i])===norm(name))canon=NHL[i];
+    if(!canon)return fail('A goaltending team must be an NHL team. Choose one from the list.');
+    name=canon;
+    if(st.g>=GOALIES)return fail(team.name+' already has '+GOALIES+' goaltending teams.');
+    if(inp.prospect)return fail('A goaltending team cannot be a prospect.');
+  }else if(st.sk>=SKATERS){
+    return fail(team.name+' already has '+SKATERS+' skaters. Its remaining spots are for goaltending teams.');
+  }
+  var key=norm(name),dup=null;
+  for(var j=0;j<S.picks.length;j++){var p=S.picks[j];
+    if(p.released||norm(p.player)!==key||(p.pos==='G')!==isG)continue;
+    if(isG||!inp.nhl||!p.nhl||p.nhl===inp.nhl){dup=p;break;}}
+  if(dup){var dt=teamOf(S,dup.teamId);return fail(dup.player+' was already drafted by '+(dt?dt.name:'another team')+' for '+money(dup.bid)+'.');}
+  var spots=ROSTER-(st.count+1),after=st.left-rounded;
+  if(spots>0&&after<MIN_BID*spots)notes.push('After this pick '+team.name+' has '+money(after)+' for '+spots+' open spots. That is not enough for the $0.50 minimum on each, so its draft will end when the money runs out.');
+  return {ok:true,bid:rounded,name:name,notes:notes};
+}
+function findPick(S,id){for(var i=0;i<S.picks.length;i++)if(S.picks[i].id===id)return S.picks[i];return null;}
+function canRelease(S,id){
+  var p=findPick(S,id);if(!p)return fail('That pick no longer exists.');
+  if(p.released)return fail('That pick is already released.');
+  var st=stats(S,p.teamId),t=teamOf(S,p.teamId);
+  if(st.released>=1)return fail((t?t.name:'This team')+' has already released one player. Each team may release only one during the draft.');
+  return {ok:true};
+}
+function canSetProspect(S,id,value){
+  var p=findPick(S,id);if(!p)return fail('That pick no longer exists.');
+  if(p.released)return fail('A released player cannot be a prospect.');
+  if(value!=='none'&&p.pos==='G')return fail('A goaltending team cannot be a prospect.');
+  if(value==='declared'&&p.prospect!=='declared'){
+    var st=stats(S,p.teamId),t=teamOf(S,p.teamId);
+    if(st.declared>=st.limit)return fail((t?t.name:'This team')+' can declare only '+st.limit+' prospects.');
+  }
+  return {ok:true};
+}
+return {ROSTER:ROSTER,SKATERS:SKATERS,GOALIES:GOALIES,MIN_BID:MIN_BID,NHL:NHL,norm:norm,money:money,grp:grp,teamOf:teamOf,stats:stats,checkPick:checkPick,findPick:findPick,canRelease:canRelease,canSetProspect:canSetProspect};
+})();
+</script>
+
+<script id="app-script">
+(function(){
+'use strict';
+var A=window.AHL;
+var KEY='ahl-pool-proto-v1',SKEY='ahl-pool-session-v1';
+var TEAM_NAMES=['Toye Soldiers','Fighting Irish','Ironmen','Hebrew Hammers','Hosers','Rotties','Drunken Flyboys','Just Mo','Wheel Snipe Celly','Yeastie Beasties'];
+var POS_OPTIONS=[['','Choose position'],['C','C – Center'],['LW','LW – Left wing'],['RW','RW – Right wing'],['D','D – Defense'],['CL','U – Center / left wing'],['CR','U – Center / right wing'],['RL','U – Right / left wing'],['G','G – Goaltending team']];
+var POS_SHORT={C:'C',LW:'LW',RW:'RW',D:'D',CL:'U (C/L)',CR:'U (C/R)',RL:'U (R/L)',G:'G'};
+var GROUPS=[['C','Centers'],['LW','Left wings'],['RW','Right wings'],['U','Utility'],['D','Defense'],['G','Goaltending teams']];
+var LEDGER_TYPES=[['deposit','Deposit',1,''],['entry','Entry fee paid in',1,'20'],['winnings','Winnings carried in',1,''],['fee','Transaction fee',-1,''],['tempg','Temporary goalie',-1,'0.5'],['fine','Fine',-1,'3'],['payout','Payout',-1,'']];
+
+var mem={},persistent=true;
+function lsGet(k){try{return window.localStorage.getItem(k);}catch(e){persistent=false;return mem[k]==null?null:mem[k];}}
+function lsSet(k,v){try{window.localStorage.setItem(k,v);}catch(e){persistent=false;mem[k]=v;}}
+function lsDel(k){try{window.localStorage.removeItem(k);}catch(e){persistent=false;delete mem[k];}}
+
+function defaultState(){
+  var teams=[];for(var i=0;i<TEAM_NAMES.length;i++)teams.push({id:'t'+(i+1),name:TEAM_NAMES[i],budget:250,prospectLimit:3});
+  return {v:1,teams:teams,accounts:[],picks:[],ledger:[],seq:1,led:1};
+}
+function valid(o){return o&&o.v===1&&Array.isArray(o.teams)&&Array.isArray(o.accounts)&&Array.isArray(o.picks)&&Array.isArray(o.ledger);}
+function load(){try{var raw=lsGet(KEY);if(raw){var o=JSON.parse(raw);if(valid(o))return o;}}catch(e){}return defaultState();}
+var S=load();
+function save(){lsSet(KEY,JSON.stringify(S));}
+
+var me=null,view='draft',filterTeam='',players=[],playersOk=false;
+var $=function(s){return document.querySelector(s);};
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+var money=A.money;
+function team(id){return A.teamOf(S,id);}
+function isCommish(){return !!me&&me.role==='commissioner';}
+function setMsg(el,kind,text,extra){
+  if(!text){el.hidden=true;el.textContent='';return;}
+  el.hidden=false;el.className='msg '+kind;el.textContent=text;
+  if(extra&&extra.length){var ul=document.createElement('div');ul.style.marginTop='4px';ul.textContent=extra.join(' ');el.appendChild(ul);}
+}
+
+/* ---------- accounts ---------- */
+function randHex(n){var a=new Uint8Array(n);if(window.crypto&&crypto.getRandomValues)crypto.getRandomValues(a);else for(var i=0;i<n;i++)a[i]=Math.floor(Math.random()*256);return Array.prototype.map.call(a,function(b){return ('0'+b.toString(16)).slice(-2);}).join('');}
+function hashPw(pw,salt){
+  var s=salt+':'+pw;
+  if(window.crypto&&crypto.subtle&&window.TextEncoder){
+    return crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)).then(function(buf){return Array.prototype.map.call(new Uint8Array(buf),function(b){return ('0'+b.toString(16)).slice(-2);}).join('');});
+  }
+  var h=5381;for(var i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))|0;
+  return Promise.resolve('x'+(h>>>0).toString(16));
+}
+function findAccountByName(n){var k=A.norm(n);for(var i=0;i<S.accounts.length;i++)if(S.accounts[i].key===k)return S.accounts[i];return null;}
+function signIn(acct){me=acct;lsSet(SKEY,acct.id);view='draft';renderAll();}
+function restoreSession(){var id=lsGet(SKEY);me=null;if(id)for(var i=0;i<S.accounts.length;i++)if(S.accounts[i].id===id)me=S.accounts[i];}
+
+/* ---------- confirm-by-second-click ---------- */
+var armed={key:null,timer:null,btn:null,label:''};
+function confirmClick(btn,key,run){
+  if(armed.key===key){clearTimeout(armed.timer);disarm();run();return;}
+  disarm();
+  armed.key=key;armed.btn=btn;armed.label=btn.textContent;btn.textContent='Click again to confirm';btn.classList.add('armed');
+  armed.timer=setTimeout(disarm,4000);
+}
+function disarm(){if(armed.btn&&document.body.contains(armed.btn)){armed.btn.textContent=armed.label;armed.btn.classList.remove('armed');}armed={key:null,timer:null,btn:null,label:''};}
+
+/* ---------- rendering ---------- */
+function renderAll(){
+  var loggedIn=!!me;
+  $('#auth').hidden=loggedIn;$('#app').hidden=!loggedIn;$('#who').hidden=!loggedIn;
+  if(!loggedIn){renderAuth();return;}
+  var t=team(me.teamId);
+  $('#who-text').textContent=me.name+(t?' · '+t.name:' · no team')+(isCommish()?' · commissioner':'');
+  var tabs=document.querySelectorAll('.tab');
+  for(var i=0;i<tabs.length;i++){var on=tabs[i].getAttribute('data-tab')===view;tabs[i].setAttribute('aria-selected',on?'true':'false');}
+  ['draft','rosters','money','members'].forEach(function(v){$('#panel-'+v).hidden=v!==view;});
+  renderTeamSelects();renderPosSelect();renderBoard();renderLog();renderRosters();renderMoney();renderMembers();
+  $('#pickfs').disabled=!isCommish();$('#draft-lock').hidden=isCommish();
+  $('#persist-note').hidden=persistent;
+}
+function renderAuth(){
+  var none=S.accounts.length===0;
+  $('#first-note').hidden=!none;
+  var taken={};S.accounts.forEach(function(a){if(a.teamId)taken[a.teamId]=true;});
+  var sel=$('#new-team'),v=sel.value,h='<option value="">No team (commissioner only)</option>';
+  S.teams.forEach(function(t){if(!taken[t.id])h+='<option value="'+esc(t.id)+'">'+esc(t.name)+'</option>';});
+  sel.innerHTML=h;sel.value=v;
+  if(none)setAuthTab('new');
+}
+function setAuthTab(w){
+  $('#at-in').setAttribute('aria-selected',w==='in'?'true':'false');$('#at-new').setAttribute('aria-selected',w==='new'?'true':'false');
+  $('#form-in').hidden=w!=='in';$('#form-new').hidden=w!=='new';setMsg($('#auth-msg'),'','');
+}
+function renderTeamSelects(){
+  var f=$('#f-team'),fv=f.value,h='<option value="">Choose a team</option>';
+  S.teams.forEach(function(t){var st=A.stats(S,t.id);var note=st.status==='full'?'roster full':(st.status==='broke'?'no money left':money(st.left)+' left');
+    h+='<option value="'+esc(t.id)+'"'+(st.status!=='drafting'?' disabled':'')+'>'+esc(t.name)+' · '+note+'</option>';});
+  f.innerHTML=h;f.value=fv;
+  var l=$('#l-team'),lv=l.value,lh='<option value="">Choose a team</option>';
+  S.teams.forEach(function(t){lh+='<option value="'+esc(t.id)+'">'+esc(t.name)+'</option>';});
+  l.innerHTML=lh;l.value=lv;
+  var ty=$('#l-type');if(!ty.options.length){ty.innerHTML=LEDGER_TYPES.map(function(x){return '<option value="'+x[0]+'">'+x[1]+(x[2]>0?' (adds)':' (takes)')+'</option>';}).join('');}
+}
+function renderPosSelect(){var s=$('#f-pos');if(s.options.length)return;s.innerHTML=POS_OPTIONS.map(function(o){return '<option value="'+o[0]+'">'+esc(o[1])+'</option>';}).join('');}
+
+function renderBoard(){
+  var h='<thead><tr><th>Team</th><th class="n">Left</th><th class="n">Spent</th><th class="n">Roster</th><th class="n">Skaters</th><th class="n">G</th><th class="n">Prospects</th><th>Status</th></tr></thead><tbody>';
+  S.teams.forEach(function(t){
+    var st=A.stats(S,t.id),mine=me&&me.teamId===t.id;
+    var pill=st.status==='full'?'<span class="pill p-good">Roster full</span>':(st.status==='broke'?'<span class="pill p-warn">Out of money</span>':'<span class="pill p-info">Drafting</span>');
+    h+='<tr'+(mine?' class="mine"':'')+'><td><button type="button" class="rowbtn" data-team="'+esc(t.id)+'" aria-pressed="'+(filterTeam===t.id)+'">'+esc(t.name)+'</button>'+(mine?' <span class="hint">(you)</span>':'')+'</td>'
+     +'<td class="n'+(st.left<0?' neg':'')+'">'+money(st.left)+'</td><td class="n">'+money(st.spent)+'</td><td class="n">'+st.count+'/'+A.ROSTER+'</td><td class="n">'+st.sk+'/'+A.SKATERS+'</td><td class="n">'+st.g+'/'+A.GOALIES+'</td>'
+     +'<td class="n">'+st.declared+'/'+st.limit+(st.eligible>st.declared?' <span class="hint">('+(st.eligible-st.declared)+' eligible)</span>':'')+'</td><td>'+pill+'</td></tr>';
+  });
+  $('#board').innerHTML=h+'</tbody>';
+}
+function renderLog(){
+  var rows=S.picks.slice().reverse().filter(function(p){return !filterTeam||p.teamId===filterTeam;});
+  var cm=isCommish();
+  var h='<thead><tr><th class="n">#</th><th>Player</th><th>Pos</th><th>NHL</th><th>Team</th><th class="n">Bid</th><th>Prospect</th>'+(cm?'<th>Actions</th>':'')+'</tr></thead><tbody>';
+  if(!rows.length)h+='<tr><td colspan="'+(cm?8:7)+'" class="hint">'+(S.picks.length?'No picks for this team yet.':'No picks yet. Record the first one on the left.')+'</td></tr>';
+  rows.forEach(function(p){
+    var t=team(p.teamId),pr;
+    if(cm&&!p.released&&p.pos!=='G'){
+      pr='<select class="pros" data-id="'+esc(p.id)+'" aria-label="Prospect status for '+esc(p.player)+'"><option value="none"'+(p.prospect==='none'?' selected':'')+'>None</option><option value="eligible"'+(p.prospect==='eligible'?' selected':'')+'>Eligible</option><option value="declared"'+(p.prospect==='declared'?' selected':'')+'>Declared</option></select>';
+    }else pr=p.pos==='G'?'':(p.prospect==='declared'?'<span class="pill p-info">Declared</span>':(p.prospect==='eligible'?'<span class="pill p-warn">Eligible</span>':''));
+    h+='<tr'+(p.released?' class="rel"':'')+'><td class="n">'+p.no+'</td><td>'+esc(p.player)+(p.released?' <span class="pill p-bad">Released</span>':'')+'</td><td>'+esc(POS_SHORT[p.pos]||p.pos)+'</td><td>'+esc(p.nhl||'')+'</td><td>'+esc(t?t.name:'')+'</td><td class="n">'+money(p.bid)+'</td><td>'+pr+'</td>';
+    if(cm)h+='<td><div class="btnrow">'+(p.released?'':'<button type="button" class="btn small" data-act="release" data-id="'+esc(p.id)+'">Release</button>')+'<button type="button" class="btn small danger" data-act="remove" data-id="'+esc(p.id)+'">Remove</button></div></td>';
+    h+='</tr>';
+  });
+  $('#log').innerHTML=h+'</tbody>';
+  $('#log-count').textContent='Showing '+rows.length+' of '+S.picks.length+' picks. Release keeps the money spent. Remove deletes an entry made by mistake and refunds it.';
+  $('#log-clear').hidden=!filterTeam;
+}
+function renderRosters(){
+  var h='';
+  S.teams.forEach(function(t){
+    var st=A.stats(S,t.id),act=S.picks.filter(function(p){return p.teamId===t.id&&!p.released;});
+    h+='<article class="card rcard"><h3>'+esc(t.name)+'</h3><p class="sum">'+st.count+'/'+A.ROSTER+' players · '+money(st.spent)+' spent · '+money(st.left)+' left</p>';
+    if(!act.length)h+='<p class="none">No players yet.</p>';
+    GROUPS.forEach(function(g){
+      var list=act.filter(function(p){return A.grp(p.pos)===g[0];}).sort(function(a,b){return b.bid-a.bid;});
+      if(!list.length)return;
+      h+='<h4>'+g[1]+' ('+list.length+')</h4><ul>';
+      list.forEach(function(p){h+='<li><span>'+esc(p.player)+(p.nhl?' <small class="hint">'+esc(p.nhl)+'</small>':'')+(g[0]==='U'?' <small class="hint">'+esc(POS_SHORT[p.pos])+'</small>':'')+(p.prospect==='declared'?' <span class="pill p-info">P</span>':'')+'</span><span>'+money(p.bid)+'</span></li>';});
+      h+='</ul>';
+    });
+    h+='</article>';
+  });
+  $('#rosters').innerHTML=h;
+}
+function balanceOf(id){var b=0;S.ledger.forEach(function(e){if(e.teamId===id)b+=e.amount;});return Math.round(b*100)/100;}
+function renderMoney(){
+  var h='<thead><tr><th>Team</th><th class="n">Balance</th></tr></thead><tbody>',tot=0;
+  S.teams.forEach(function(t){var b=balanceOf(t.id);tot+=b;h+='<tr><td>'+esc(t.name)+'</td><td class="n'+(b<0?' neg':'')+'">'+money(b)+'</td></tr>';});
+  $('#balances').innerHTML=h+'<tr><td><strong>Pool total</strong></td><td class="n"><strong>'+money(Math.round(tot*100)/100)+'</strong></td></tr></tbody>';
+  var cm=isCommish();
+  $('#ledgerform').querySelectorAll('input,select,button').forEach(function(el){el.disabled=!cm;});
+  var lh='<thead><tr><th>Date</th><th>Team</th><th>Type</th><th>Note</th><th class="n">Amount</th>'+(cm?'<th></th>':'')+'</tr></thead><tbody>';
+  if(!S.ledger.length)lh+='<tr><td colspan="'+(cm?6:5)+'" class="hint">No entries yet.</td></tr>';
+  S.ledger.slice().reverse().forEach(function(e){var t=team(e.teamId);
+    lh+='<tr><td>'+esc(new Date(e.ts).toLocaleDateString())+'</td><td>'+esc(t?t.name:'')+'</td><td>'+esc(e.label)+'</td><td>'+esc(e.note||'')+'</td><td class="n'+(e.amount<0?' neg':'')+'">'+money(e.amount)+'</td>'+(cm?'<td><button type="button" class="btn small danger" data-act="del-led" data-id="'+esc(String(e.id))+'">Remove</button></td>':'')+'</tr>';});
+  $('#ledger').innerHTML=lh+'</tbody>';
+}
+function renderMembers(){
+  var cm=isCommish(),commishCount=S.accounts.filter(function(a){return a.role==='commissioner';}).length;
+  var h='<thead><tr><th>Name</th><th>Team</th><th>Role</th>'+(cm?'<th>Actions</th>':'')+'</tr></thead><tbody>';
+  S.accounts.forEach(function(a){var t=team(a.teamId),self=me&&a.id===me.id;
+    h+='<tr><td>'+esc(a.name)+(self?' <span class="hint">(you)</span>':'')+'</td><td>'+esc(t?t.name:'None')+'</td><td>'+(a.role==='commissioner'?'<span class="pill p-info">Commissioner</span>':'Member')+'</td>';
+    if(cm){h+='<td><div class="btnrow"><button type="button" class="btn small" data-act="role" data-id="'+esc(a.id)+'"'+(a.role==='commissioner'&&commishCount<2?' disabled':'')+'>'+(a.role==='commissioner'?'Make member':'Make commissioner')+'</button>'
+      +(self?'':'<button type="button" class="btn small danger" data-act="rm-acct" data-id="'+esc(a.id)+'">Remove</button>')+'</div></td>';}
+    h+='</tr>';});
+  $('#members').innerHTML=h+'</tbody>';
+  var sh='<thead><tr><th>Team</th><th>Draft money ($)</th><th>Prospects to declare</th></tr></thead><tbody>';
+  S.teams.forEach(function(t){
+    sh+='<tr><td>'+esc(t.name)+'</td><td>'+(cm?'<input type="number" min="0" step="0.5" value="'+t.budget+'" data-team="'+esc(t.id)+'" data-field="budget" aria-label="Draft money for '+esc(t.name)+'">':money(t.budget))+'</td>'
+     +'<td>'+(cm?'<input type="number" min="0" max="10" step="1" value="'+t.prospectLimit+'" data-team="'+esc(t.id)+'" data-field="prospectLimit" aria-label="Prospect limit for '+esc(t.name)+'">':t.prospectLimit)+'</td></tr>';});
+  $('#settings').innerHTML=sh+'</tbody>';
+  $('#admin-tools').hidden=!cm;
+}
+
+/* ---------- player search ---------- */
+var acItems=[],acIndex=-1,pickedNhl='';
+function takenBy(name,nhl,isG){
+  var k=A.norm(name);
+  for(var i=0;i<S.picks.length;i++){var p=S.picks[i];if(p.released||A.norm(p.player)!==k||(p.pos==='G')!==isG)continue;if(isG||!nhl||!p.nhl||p.nhl===nhl){var t=team(p.teamId);return t?t.name:'another team';}}
+  return '';
+}
+function suggestions(q){
+  var isG=$('#f-pos').value==='G',nq=A.norm(q);if(!nq)return [];
+  var toks=nq.split(' '),src=isG?A.NHL.map(function(n){return {n:n,t:'',p:'G'};}):players,out=[];
+  for(var i=0;i<src.length;i++){var p=src[i];if(!p._k)p._k=A.norm(p.n);
+    var ok=true;for(var j=0;j<toks.length;j++)if(p._k.indexOf(toks[j])<0){ok=false;break;}
+    if(!ok)continue;
+    var s=p._k.indexOf(nq)===0?0:(p._k.split(' ').some(function(w){return w.indexOf(toks[0])===0;})?1:2);
+    out.push({p:p,s:s});}
+  out.sort(function(a,b){return a.s-b.s||(a.p.n<b.p.n?-1:1);});
+  return out.slice(0,8).map(function(o){return o.p;});
+}
+function openAc(){
+  var inp=$('#f-player'),ul=$('#ac-list');
+  acItems=suggestions(inp.value);acIndex=-1;
+  if(!acItems.length){closeAc();return;}
+  var isG=$('#f-pos').value==='G';
+  ul.innerHTML=acItems.map(function(p,i){var tk=takenBy(p.n,p.t,isG);
+    return '<li role="option" id="ac-'+i+'" data-i="'+i+'"'+(tk?' aria-disabled="true"':'')+' aria-selected="false"><span>'+esc(p.n)+'</span><small>'+(tk?'taken by '+esc(tk):esc((p.t||'')+(p.t?' · ':'')+POS_SHORT[p.p]))+'</small></li>';}).join('');
+  ul.hidden=false;inp.setAttribute('aria-expanded','true');
+}
+function closeAc(){$('#ac-list').hidden=true;$('#f-player').setAttribute('aria-expanded','false');$('#f-player').removeAttribute('aria-activedescendant');acIndex=-1;}
+function moveAc(d){
+  if($('#ac-list').hidden)openAc();if(!acItems.length)return;
+  acIndex=(acIndex+d+acItems.length)%acItems.length;
+  acItems.forEach(function(_,i){var li=$('#ac-'+i);if(li)li.setAttribute('aria-selected',i===acIndex?'true':'false');});
+  var li=$('#ac-'+acIndex);$('#f-player').setAttribute('aria-activedescendant','ac-'+acIndex);if(li&&li.scrollIntoView)li.scrollIntoView({block:'nearest'});
+}
+function chooseAc(i){
+  var p=acItems[i];if(!p)return;
+  if(takenBy(p.n,p.t,p.p==='G')){setMsg($('#pick-msg'),'warn',p.n+' is already on a roster.');return;}
+  $('#f-player').value=p.n;pickedNhl=p.t||'';$('#f-pos').value=p.p;
+  $('#f-match').textContent=p.p==='G'?'':'Matched on the pool list: '+(p.t||'no team')+', '+POS_SHORT[p.p]+'.';
+  closeAc();$('#f-team').focus();
+}
+function updateLabels(){var g=$('#f-pos').value==='G';$('#f-player-label').textContent=g?'Goaltending team':'Player';$('#f-pros').disabled=g;if(g)$('#f-pros').checked=false;}
+
+/* ---------- actions ---------- */
+function recordPick(){
+  var msg=$('#pick-msg'),inp={player:$('#f-player').value,pos:$('#f-pos').value,teamId:$('#f-team').value,bid:$('#f-bid').value,prospect:$('#f-pros').checked,nhl:pickedNhl};
+  if(!inp.pos&&inp.player.trim()){
+    var k=A.norm(inp.player),hits=players.filter(function(p){return A.norm(p.n)===k;});
+    if(hits.length===1){inp.pos=hits[0].p;inp.nhl=hits[0].t;}
+    else if(hits.length>1){setMsg(msg,'error','Several players share that name. Pick one from the list so the right team is recorded.');return;}
+  }
+  var r=A.checkPick(S,inp);
+  if(!r.ok){setMsg(msg,'error',r.error);return;}
+  var t=team(inp.teamId);
+  S.picks.push({id:'p'+S.seq,no:S.seq,player:r.name,pos:inp.pos,nhl:inp.pos==='G'?'':(inp.nhl||''),teamId:inp.teamId,bid:r.bid,prospect:inp.prospect?'eligible':'none',released:false,ts:Date.now(),by:me.id});
+  var no=S.seq;S.seq++;save();
+  $('#f-player').value='';$('#f-bid').value='';$('#f-pos').value='';$('#f-pros').checked=false;$('#f-team').value='';pickedNhl='';$('#f-match').textContent='';updateLabels();
+  renderAll();
+  setMsg(msg,'ok','Pick '+no+' recorded: '+r.name+' to '+t.name+' for '+money(r.bid)+'.',r.notes);
+  $('#f-player').focus();
+}
+function toggleTab(v){view=v;renderAll();}
+
+document.addEventListener('click',function(e){
+  var tab=e.target.closest('.tab');if(tab){toggleTab(tab.getAttribute('data-tab'));return;}
+  var li=e.target.closest('#ac-list li');if(li){chooseAc(Number(li.getAttribute('data-i')));return;}
+  var tb=e.target.closest('.rowbtn');
+  if(tb){var id=tb.getAttribute('data-team');filterTeam=filterTeam===id?'':id;if(filterTeam&&isCommish()){var st=A.stats(S,id);if(st.status==='drafting')$('#f-team').value=id;}renderBoard();renderLog();return;}
+  var btn=e.target.closest('button[data-act]');if(!btn)return;
+  var act=btn.getAttribute('data-act'),id2=btn.getAttribute('data-id');
+  if(act==='release'){confirmClick(btn,'rel'+id2,function(){var c=A.canRelease(S,id2);if(!c.ok){setMsg($('#pick-msg'),'error',c.error);return;}A.findPick(S,id2).released=true;save();renderAll();setMsg($('#pick-msg'),'ok','Player released. The money spent is lost and the roster spot is open.');});}
+  else if(act==='remove'){confirmClick(btn,'rm'+id2,function(){S.picks=S.picks.filter(function(p){return p.id!==id2;});save();renderAll();setMsg($('#pick-msg'),'ok','Pick removed and the bid refunded.');});}
+  else if(act==='del-led'){confirmClick(btn,'dl'+id2,function(){S.ledger=S.ledger.filter(function(x){return String(x.id)!==id2;});save();renderAll();});}
+  else if(act==='role'){var a=S.accounts.filter(function(x){return x.id===id2;})[0];if(a){a.role=a.role==='commissioner'?'member':'commissioner';save();restoreSession();renderAll();}}
+  else if(act==='rm-acct'){confirmClick(btn,'ra'+id2,function(){S.accounts=S.accounts.filter(function(x){return x.id!==id2;});save();renderAll();});}
+});
+document.addEventListener('change',function(e){
+  var el=e.target;
+  if(el.classList&&el.classList.contains('pros')){
+    var id=el.getAttribute('data-id'),v=el.value,c=A.canSetProspect(S,id,v);
+    if(!c.ok){setMsg($('#pick-msg'),'error',c.error);renderLog();return;}
+    A.findPick(S,id).prospect=v;save();renderAll();setMsg($('#pick-msg'),'ok','Prospect status updated.');return;
+  }
+  if(el.hasAttribute&&el.hasAttribute('data-field')){
+    var t=team(el.getAttribute('data-team')),f=el.getAttribute('data-field'),n=Number(el.value);
+    if(!t||!isFinite(n)||n<0)return;
+    t[f]=f==='budget'?Math.round(n*2)/2:Math.round(n);save();renderAll();
+  }
+});
+$('#f-player').addEventListener('input',function(){pickedNhl='';$('#f-match').textContent='';openAc();});
+$('#f-player').addEventListener('keydown',function(e){
+  if(e.key==='ArrowDown'){e.preventDefault();moveAc(1);}
+  else if(e.key==='ArrowUp'){e.preventDefault();moveAc(-1);}
+  else if(e.key==='Enter'&&!$('#ac-list').hidden&&acIndex>=0){e.preventDefault();chooseAc(acIndex);}
+  else if(e.key==='Escape'){closeAc();}
+});
+$('#f-player').addEventListener('blur',function(){setTimeout(closeAc,150);});
+$('#ac-list').addEventListener('mousedown',function(e){e.preventDefault();});
+$('#f-pos').addEventListener('change',function(){updateLabels();pickedNhl='';});
+$('#pickform').addEventListener('submit',function(e){e.preventDefault();recordPick();});
+$('#log-clear').addEventListener('click',function(){filterTeam='';renderBoard();renderLog();});
+$('#signout').addEventListener('click',function(){lsDel(SKEY);me=null;setAuthTab('in');renderAll();});
+
+$('#at-in').addEventListener('click',function(){setAuthTab('in');});
+$('#at-new').addEventListener('click',function(){setAuthTab('new');});
+$('#form-in').addEventListener('submit',function(e){
+  e.preventDefault();var m=$('#auth-msg'),a=findAccountByName($('#in-name').value);
+  if(!a){setMsg(m,'error','That name and password do not match an account.');return;}
+  hashPw($('#in-pw').value,a.salt).then(function(h){if(h!==a.hash){setMsg(m,'error','That name and password do not match an account.');return;}$('#in-pw').value='';signIn(a);});
+});
+$('#form-new').addEventListener('submit',function(e){
+  e.preventDefault();var m=$('#auth-msg'),name=$('#new-name').value.trim().replace(/\s+/g,' '),pw=$('#new-pw').value;
+  if(name.length<2){setMsg(m,'error','Enter a name of at least 2 characters.');return;}
+  if(findAccountByName(name)){setMsg(m,'error','That name is taken. Choose another or sign in.');return;}
+  if(pw.length<6){setMsg(m,'error','Use a password of 6 characters or more.');return;}
+  if(pw!==$('#new-pw2').value){setMsg(m,'error','The two passwords do not match.');return;}
+  var tid=$('#new-team').value;
+  if(tid&&S.accounts.some(function(a){return a.teamId===tid;})){setMsg(m,'error','That team already has an account.');renderAuth();return;}
+  var salt=randHex(8);
+  hashPw(pw,salt).then(function(h){
+    var acct={id:'a'+Date.now().toString(36)+randHex(2),name:name,key:A.norm(name),teamId:tid,role:S.accounts.length===0?'commissioner':'member',salt:salt,hash:h};
+    S.accounts.push(acct);save();$('#new-pw').value='';$('#new-pw2').value='';signIn(acct);
+  });
+});
+$('#erase').addEventListener('click',function(e){confirmClick(e.currentTarget,'erase',function(){S=defaultState();me=null;lsDel(KEY);lsDel(SKEY);renderAll();setMsg($('#auth-msg'),'ok','Everything was erased. Create the first account to start again.');});});
+
+$('#ledgerform').addEventListener('submit',function(e){
+  e.preventDefault();var m=$('#ledger-msg'),tid=$('#l-team').value,ty=LEDGER_TYPES.filter(function(x){return x[0]===$('#l-type').value;})[0],amt=Number($('#l-amt').value);
+  if(!tid){setMsg(m,'error','Choose a team.');return;}
+  if(!isFinite(amt)||amt<=0){setMsg(m,'error','Enter an amount greater than zero.');return;}
+  S.ledger.push({id:S.led++,teamId:tid,type:ty[0],label:ty[1],amount:Math.round(ty[2]*amt*100)/100,note:$('#l-note').value.trim(),ts:Date.now()});
+  save();$('#l-amt').value='';$('#l-note').value='';renderAll();setMsg(m,'ok','Entry added.');
+});
+$('#l-type').addEventListener('change',function(){var ty=LEDGER_TYPES.filter(function(x){return x[0]===$('#l-type').value;})[0];if(ty&&ty[3]&&!$('#l-amt').value)$('#l-amt').value=ty[3];});
+
+$('#reset-draft').addEventListener('click',function(e){confirmClick(e.currentTarget,'reset',function(){S.picks=[];S.seq=1;save();renderAll();setMsg($('#admin-msg'),'ok','The draft was cleared. All teams are back to their starting draft money.');});});
+$('#show-backup').addEventListener('click',function(){$('#backup-text').value=JSON.stringify(S);setMsg($('#admin-msg'),'ok','Backup text is ready below.');});
+$('#copy-backup').addEventListener('click',function(){
+  var txt=JSON.stringify(S);$('#backup-text').value=txt;
+  var done=function(ok){setMsg($('#admin-msg'),ok?'ok':'warn',ok?'Backup copied.':'Copying was blocked. Select the text below and copy it yourself.');};
+  try{navigator.clipboard.writeText(txt).then(function(){done(true);},function(){done(false);});}catch(err){done(false);}
+});
+$('#restore').addEventListener('click',function(){
+  var m=$('#admin-msg'),o;
+  try{o=JSON.parse($('#backup-text').value);}catch(err){setMsg(m,'error','That text is not a valid backup.');return;}
+  if(!valid(o)){setMsg(m,'error','That text is not a backup from this app.');return;}
+  S=o;if(typeof S.seq!=='number')S.seq=S.picks.length+1;if(typeof S.led!=='number')S.led=S.ledger.length+1;save();restoreSession();renderAll();
+  if(me)setMsg($('#admin-msg'),'ok','Backup restored.');
+});
+
+/* ---------- start ---------- */
+restoreSession();renderAll();updateLabels();
+try{
+  fetch('players.json').then(function(r){return r.ok?r.json():Promise.reject();}).then(function(a){if(Array.isArray(a)){players=a;playersOk=true;}}).catch(function(){});
+}catch(err){}
+})();
+</script>
+</body>
+</html>
